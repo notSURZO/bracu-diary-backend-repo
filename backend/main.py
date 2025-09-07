@@ -5,20 +5,20 @@ import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from google import generativeai as genai
 import os
+from dotenv import load_dotenv
 
+load_dotenv()
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://your-app-name.vercel.app"],
+    allow_origins=["http://localhost:3000", "https://bracu-diary-frontend.vercel.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-genai.configure(api_key=os.getenv('GEMINI_API_KEY')) # Replace with your Gemini API key
-
-
+genai.configure(api_key=os.getenv('GEMINI_API_KEY'))
 client = chromadb.PersistentClient(path="./chroma_db")
 embedding_function = DefaultEmbeddingFunction()
 collection = client.get_or_create_collection(name="rag_collection", embedding_function=embedding_function)
@@ -28,16 +28,22 @@ def load_documents(file_path="documents.txt"):
         print("Documents already loaded in Chroma.")
         return
     try:
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"{file_path} not found.")
         with open(file_path, 'r', encoding='utf-8') as file:
             documents = [line.strip() for line in file if line.strip()]
+        if not documents:
+            raise ValueError("No documents found in file.")
         ids = [f"doc{i+1}" for i in range(len(documents))]
         collection.add(documents=documents, ids=ids)
         print(f"Loaded {len(documents)} documents into Chroma.")
-    except FileNotFoundError:
-        print(f"Error: {file_path} not found.")
+    except Exception as e:
+        print(f"Error loading documents: {str(e)}")
         raise
 
-load_documents()
+# Only load documents if chroma_db/ is empty or missing
+if not os.path.exists("./chroma_db") or collection.count() == 0:
+    load_documents()
 
 class QueryRequest(BaseModel):
     question: str
